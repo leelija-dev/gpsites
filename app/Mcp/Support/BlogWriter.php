@@ -39,6 +39,7 @@ class BlogWriter
             'faqs' => ['array', 'max:30'],
             'faqs.*.question' => ['required', 'string', 'max:255'],
             'faqs.*.answer' => ['required', 'string'],
+            'author' => ['string', 'max:255'],
             'publish' => ['in:draft,schedule,now'],
             'publish_at' => ['required_if:publish,schedule', 'date'],
         ];
@@ -67,9 +68,14 @@ class BlogWriter
             $attributes['category'] = self::resolveCategory($data['category'])->id;
         }
 
+        if (! empty($data['author'])) {
+            $attributes['created_by'] = self::resolveAuthor($data['author'])->id;
+        } elseif ($isNew) {
+            $attributes['created_by'] = self::defaultAuthor()->id;
+        }
+
         if ($isNew) {
             $attributes['slug'] = self::uniqueSlug($data['slug'] ?? $data['title']);
-            $attributes['created_by'] = self::authorId();
         }
 
         if (array_key_exists('publish', $data)) {
@@ -162,11 +168,43 @@ class BlogWriter
         return $slug;
     }
 
-    protected static function authorId(): ?int
+    /**
+     * Find an admin account by id, email or exact name.
+     */
+    public static function resolveAuthor(string $value): Admin
     {
-        $configured = config('services.claude_mcp.author_id');
+        $value = trim($value);
+        $admin = Admin::query()
+            ->when(ctype_digit($value), fn ($q) => $q->whereKey((int) $value),
+                fn ($q) => $q->where('email', $value)->orWhere('name', $value))
+            ->first();
 
-        return $configured ? (int) $configured : Admin::query()->orderBy('id')->value('id');
+        if (! $admin) {
+            $names = Admin::query()->orderBy('name')->pluck('name')->implode(', ');
+            throw ValidationException::withMessages([
+                'author' => "No admin account matches \"{$value}\". Admin accounts: {$names}. Authors are admin accounts, created in the admin panel.",
+            ]);
+        }
+
+        return $admin;
+    }
+
+    /**
+     * The author for new posts when none is given: CLAUDE_MCP_AUTHOR (id, email or name),
+     * Safikul Islam by default. Fails rather than silently crediting the wrong person.
+     */
+    public static function defaultAuthor(): Admin
+    {
+        // An empty CLAUDE_MCP_AUTHOR= line in .env must not wipe out the default.
+        $configured = config('services.claude_mcp.author') ?: 'Safikul Islam';
+
+        try {
+            return self::resolveAuthor((string) $configured);
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages([
+                'author' => "The default blog author \"{$configured}\" has no admin account. Create that admin account, set CLAUDE_MCP_AUTHOR on the server, or pass author. ".$e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -222,6 +260,7 @@ class BlogWriter
             'state' => self::state($blog),
             'published_at' => $blog->published_at?->format('Y-m-d H:i T'),
             'category' => $blog->blogCategory?->name,
+            'author' => $blog->admin?->name,
             'url' => route('blog.show', $blog->slug),
             'admin_edit_url' => url('/admin/blogs/'.$blog->id.'/edit'),
         ];

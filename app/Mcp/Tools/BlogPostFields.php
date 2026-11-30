@@ -25,6 +25,7 @@ trait BlogPostFields
                 'question' => $schema->string()->required(),
                 'answer' => $schema->string()->required(),
             ]))->description('FAQ items shown under the post. On update, the list replaces all existing FAQs.'),
+            'author' => $schema->string()->description('Author admin account: name, email or id from list_blog_authors. New posts default to the site\'s default author (Safikul Islam).'),
             'publish' => $schema->string()->enum(['draft', 'schedule', 'now'])
                 ->description('draft = saved but hidden (default for new posts); schedule = goes live automatically at publish_at; now = goes live immediately.'),
             'publish_at' => $schema->string()->description('When publish="schedule": date and time, e.g. "2026-12-01 10:00" (read as IST) or ISO 8601 with offset.'),
