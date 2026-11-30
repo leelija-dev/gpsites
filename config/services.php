@@ -38,7 +38,8 @@ return [
     // Claude blog connector (routes/ai.php). Token: at least 32 random characters.
     'claude_mcp' => [
         'token' => env('CLAUDE_MCP_TOKEN'),
-        'author_id' => env('CLAUDE_MCP_AUTHOR_ID'),
+        // Default author of posts from Claude: admin id, email or exact name.
+        'author' => env('CLAUDE_MCP_AUTHOR', 'Safikul Islam'),
     ],
 
 ];
